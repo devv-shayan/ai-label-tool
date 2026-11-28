@@ -2,6 +2,21 @@
 
 The app is a single-page tool: choose an MP4 or MOV, then add or remove its AI provenance label and download a copy. It runs entirely in the browser. Removal strips the top-level `uuid` boxes that carry the label; addition appends a C2PA-style `uuid` box with an unsigned AI-generated marker. The video and audio streams are copied byte-for-byte; nothing is uploaded and the file never leaves your computer.
 
+## ChatGPT desktop file editor
+
+`plugin/` is the ChatGPT plugin version. It registers a desktop file-editor entrypoint for `.mp4` and `.mov`, reads the opened file through ChatGPT's file resource API, and saves edits back through `openai/resources/write`. The plugin server serves the editor UI and tool metadata only; it never receives the video bytes. File entrypoints are desktop-only as of October 2026, so web and mobile users should keep using the browser app above.
+
+```sh
+cd plugin
+npm install
+npm run build
+npm test
+npm run typecheck
+npm start
+```
+
+See [`plugin/README.md`](plugin/README.md) for the MCP endpoint, Secure MCP Tunnel setup, custom MCP app connection, public submission notes, and privacy wording.
+
 ## Live site
 
 [https://devv-shayan.github.io/ai-label-tool/](https://devv-shayan.github.io/ai-label-tool/)

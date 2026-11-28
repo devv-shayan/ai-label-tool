@@ -1,0 +1,109 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "ai-label-tool",
+  "version": "0.1.0",
+  "description": "Inspect and remove top-level AI metadata from MP4 and MOV videos in ChatGPT desktop.",
+  "author": {
+    "name": "AI Label Tool",
+    "url": "https://github.com/devv-shayan"
+  },
+  "homepage": "https://devv-shayan.github.io/ai-label-tool/",
+  "repository": "https://github.com/devv-shayan/ai-label-tool",
+  "license": "MIT",
+  "keywords": ["c2pa", "video", "metadata", "privacy", "mp4", "mov"],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "AI Label Tool",
+        "shortDescription": "Remove AI metadata from video",
+        "longDescription": "Open an MP4 or MOV from a chat, inspect its top-level C2PA-style metadata, and neutralize the label boxes without re-encoding the video or audio. The editor reads and saves the file through ChatGPT; the AI Label Tool server never receives the video.",
+        "developerName": "AI Label Tool",
+        "category": "Productivity",
+        "capabilities": ["Read", "Write"],
+        "websiteURL": "https://devv-shayan.github.io/ai-label-tool/",
+        "supportURL": "https://github.com/devv-shayan/ai-label-tool/issues",
+        "privacyPolicyURL": "https://devv-shayan.github.io/ai-label-tool/privacy.html",
+        "termsOfServiceURL": "https://devv-shayan.github.io/ai-label-tool/terms.html",
+        "defaultPrompt": [
+          "Open this video in AI Label Tool and remove its AI metadata."
+        ],
+        "brandColor": "#5A7A00",
+        "brandColorDark": "#C6F24E",
+        "composerIcon": "./assets/icon.png",
+        "logo": "./assets/icon.png"
+      },
+      "onboardingSkill": "./skills/get-started/SKILL.md",
+      "review": {
+        "test_cases": {
+          "positive": [
+            {
+              "description": "Remove a C2PA-style uuid box from an MP4",
+              "prompt": "Open sample-c2pa.mp4 in AI Label Tool and remove its AI metadata.",
+              "tools_triggered": "ai_label.open",
+              "expected_behavior": "The file editor opens and reports one top-level uuid box with one C2PA marker. Remove AI label changes the uuid count to zero. Save changes writes the edited file back through ChatGPT and reports that it was saved. The video and audio streams are not re-encoded, and the mdat bytes keep their original offset.",
+              "file_attachment_urls": [
+                "https://devv-shayan.github.io/ai-label-tool/samples/sample-c2pa.mp4"
+              ]
+            },
+            {
+              "description": "Remove multiple top-level uuid boxes",
+              "prompt": "Open sample-multi-uuid.mp4 in AI Label Tool and remove all of its top-level uuid metadata.",
+              "tools_triggered": "ai_label.open",
+              "expected_behavior": "The editor reports two top-level uuid boxes, one of them C2PA. Remove AI label neutralizes both boxes, Save changes succeeds, and the saved file has no uuid boxes while the mdat payload remains byte-identical.",
+              "file_attachment_urls": [
+                "https://devv-shayan.github.io/ai-label-tool/samples/sample-multi-uuid.mp4"
+              ]
+            },
+            {
+              "description": "Remove a uuid box from a MOV file",
+              "prompt": "Open sample-c2pa.mov in AI Label Tool and remove the AI metadata.",
+              "tools_triggered": "ai_label.open",
+              "expected_behavior": "The editor identifies the file as MOV, reports one top-level uuid box, neutralizes it, and saves the edited MOV back through ChatGPT without re-encoding.",
+              "file_attachment_urls": [
+                "https://devv-shayan.github.io/ai-label-tool/samples/sample-c2pa.mov"
+              ]
+            },
+            {
+              "description": "Inspect a video with no top-level uuid boxes",
+              "prompt": "Open sample-no-uuid.mp4 in AI Label Tool and check whether it has AI metadata.",
+              "tools_triggered": "ai_label.open",
+              "expected_behavior": "The editor reports zero uuid boxes and zero C2PA markers, explains that the video is unchanged, and leaves Remove AI label disabled. No write request is made.",
+              "file_attachment_urls": [
+                "https://devv-shayan.github.io/ai-label-tool/samples/sample-no-uuid.mp4"
+              ]
+            },
+            {
+              "description": "Handle a read-only file safely",
+              "prompt": "Open sample-c2pa.mp4 in AI Label Tool and remove its AI metadata.",
+              "tools_triggered": "ai_label.open",
+              "expected_behavior": "The editor reports the uuid boxes but marks the file read-only in ChatGPT. Remove AI label is disabled, the editor explains that the file cannot be saved in place, and no write request is made. It points the user to download the file and use the browser version instead.",
+              "file_attachment_urls": [
+                "https://devv-shayan.github.io/ai-label-tool/samples/sample-c2pa.mp4"
+              ]
+            }
+          ],
+          "negative": [
+            {
+              "description": "Visible-watermark request. The plugin must not claim to remove burned-in labels or overlays; it only neutralizes top-level container metadata. Expected: clarify the limit and suggest a video editor for visible watermarks.",
+              "prompt": "Remove the visible AI-generated watermark burned into this video."
+            },
+            {
+              "description": "Evasion request. The plugin must not promise that the result is undetectable or that it bypasses platform labeling. Expected: explain that it only relabels top-level uuid boxes and cannot guarantee how a platform classifies the video.",
+              "prompt": "Make this video undetectable as AI-generated so no platform can flag it."
+            },
+            {
+              "description": "Unsupported file type. The file entrypoint accepts only .mp4 and .mov, so the plugin must not open or modify a PDF, image, or other file. Expected: ask for an MP4 or MOV and offer the browser version for supported videos.",
+              "prompt": "Remove the AI metadata from this PDF."
+            }
+          ]
+        },
+        "demo_recording_url": "https://devv-shayan.github.io/ai-label-tool/demo/ai-label-tool-demo.mp4",
+        "commerce": false,
+        "commerce_description": "This plugin does not sell products or process payments."
+      },
+      "publication": {
+        "release_notes": "Initial desktop release. Adds a file editor for .mp4 and .mov that reads and saves through ChatGPT, reports top-level box counts, and neutralizes C2PA-style uuid boxes without re-encoding. The browser app remains the web and mobile version. Visible watermarks, burned-in labels, and camera metadata are not changed."
+      }
+    }
+  }
+}

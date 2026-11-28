@@ -1,0 +1,34 @@
+{
+  "name": "ai-label-tool",
+  "version": "0.1.0",
+  "description": "Inspect and remove top-level AI metadata from MP4 and MOV videos in ChatGPT desktop.",
+  "author": {
+    "name": "AI Label Tool",
+    "url": "https://github.com/devv-shayan"
+  },
+  "homepage": "https://devv-shayan.github.io/ai-label-tool/",
+  "repository": "https://github.com/devv-shayan/ai-label-tool",
+  "license": "MIT",
+  "keywords": ["c2pa", "video", "metadata", "privacy", "mp4", "mov"],
+  "mcpServers": "./.mcp.json",
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "AI Label Tool",
+    "shortDescription": "Remove AI metadata from video",
+    "longDescription": "Open an MP4 or MOV from a chat, inspect its top-level C2PA-style metadata, and neutralize the label boxes without re-encoding the video or audio. The editor reads and saves the file through ChatGPT; the AI Label Tool server never receives the video.",
+    "developerName": "AI Label Tool",
+    "category": "Productivity",
+    "capabilities": ["Read", "Write"],
+    "websiteURL": "https://devv-shayan.github.io/ai-label-tool/",
+    "supportURL": "https://github.com/devv-shayan/ai-label-tool/issues",
+    "privacyPolicyURL": "https://devv-shayan.github.io/ai-label-tool/privacy.html",
+    "termsOfServiceURL": "https://devv-shayan.github.io/ai-label-tool/terms.html",
+    "composerIcon": "./assets/icon.png",
+    "logo": "./assets/icon.png",
+    "defaultPrompt": [
+      "Open this video in AI Label Tool and remove its AI metadata."
+    ],
+    "brandColor": "#5A7A00",
+    "brandColorDark": "#C6F24E"
+  }
+}

@@ -10,6 +10,10 @@
   },
   "type": "module",
   "scripts": {
-    "start": "node server.mjs"
+    "start": "node server.mjs",
+    "plugin:build": "npm --prefix plugin run build",
+    "plugin:start": "npm --prefix plugin start",
+    "plugin:test": "npm --prefix plugin test",
+    "plugin:typecheck": "npm --prefix plugin run typecheck"
   }
 }

@@ -1,0 +1,18 @@
+{
+  "key": "G major",
+  "bpm": 120,
+  "music": "none",
+  "sfx": { "engine": "auto", "kit": "audio/kit.json", "python": null },
+  "chords": ["Em9", "Cmaj9", "Am11", "D7sus4", "Gadd9", "Em9", "Cmaj9", "Am11", "D7sus4", "Gadd9"],
+  "sections": [
+    { "bars": [1, 3], "style": "intro" },
+    { "bars": [4, 6], "style": "drive" },
+    { "bars": [7, 9], "style": "resolve" },
+    { "bars": [10, 10], "style": "hold" }
+  ],
+  "signature": { "tick": "G6", "tock": "D6", "motif": [0, 7, 14], "rhythm": [0, 0.5, 1.5] },
+  "typing": "auto",
+  "payoff": "@cut",
+  "mix": { "music": 1.0, "sfx": 1.0, "reverb": 0.9, "sidechain": 0.55, "duck_db": 3 },
+  "master": { "ceiling": 0.77, "fade": 1.3, "lufs": -16 }
+}

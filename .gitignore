@@ -2,4 +2,9 @@
 node_modules/
 .agents/
 skills-lock.json
+.env
+films/**/node_modules/
+films/**/out/
+films/**/.remotion/
+plugin/dist/
 

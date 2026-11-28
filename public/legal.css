@@ -119,17 +119,6 @@ li::marker { color: var(--accent); }
     font-size: 12px;
 }
 
-.note {
-    margin: 20px 0;
-    padding: 16px;
-    border: 1px solid var(--line);
-    border-left: 2px solid var(--accent);
-    border-radius: 0 12px 12px 0;
-    background: #0c0c0c;
-}
-
-.note p { margin: 0; }
-
 footer {
     margin-top: 42px;
     padding-top: 18px;

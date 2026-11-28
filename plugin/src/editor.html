@@ -1,0 +1,492 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <title>AI Label Tool</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: var(--background, #0b0b0b);
+        --panel: var(--background-secondary, #141414);
+        --fg: var(--foreground, #f5f5f5);
+        --muted: var(--muted-foreground, #a3a3a3);
+        --border: var(--border-color, #2b2b2b);
+        --accent: #c6f24e;
+        --accent-ink: #111111;
+        --danger: #ff6b6b;
+        --radius: 16px;
+        --font: var(--font-sans, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      [hidden] {
+        display: none !important;
+      }
+
+      html,
+      body {
+        margin: 0;
+        min-height: 100%;
+      }
+
+      body {
+        min-height: 100dvh;
+        background: var(--bg);
+        color: var(--fg);
+        font-family: var(--font);
+        font-size: 14px;
+        line-height: 1.5;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      button,
+      a {
+        font: inherit;
+      }
+
+      button {
+        cursor: pointer;
+      }
+
+      .bar {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 14px 24px;
+        border-bottom: 1px solid var(--border);
+        background: color-mix(in srgb, var(--bg) 92%, transparent);
+        backdrop-filter: blur(12px);
+      }
+
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 9px;
+        min-width: 0;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+      }
+
+      .brand svg {
+        flex: 0 0 auto;
+        width: 22px;
+        height: 22px;
+      }
+
+      .chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+        max-width: 58%;
+        padding: 5px 10px;
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      .chip strong {
+        overflow: hidden;
+        color: var(--fg);
+        font-weight: 500;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      main {
+        width: min(100%, 1280px);
+        margin: 0 auto;
+        padding: 24px;
+      }
+
+      .empty {
+        display: grid;
+        place-items: center;
+        min-height: calc(100dvh - 150px);
+        text-align: center;
+      }
+
+      .empty-inner {
+        width: min(100%, 520px);
+      }
+
+      .empty-mark {
+        display: inline-grid;
+        place-items: center;
+        width: 54px;
+        height: 54px;
+        margin-bottom: 18px;
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        color: var(--accent);
+      }
+
+      .empty-mark svg {
+        width: 28px;
+        height: 28px;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: clamp(22px, 2.6vw, 32px);
+        line-height: 1.15;
+        letter-spacing: -0.025em;
+      }
+
+      .empty p {
+        margin: 10px auto 0;
+        max-width: 440px;
+        color: var(--muted);
+      }
+
+      .fine {
+        font-size: 12px;
+      }
+
+      .pick {
+        margin: 20px 0 6px;
+      }
+
+      .empty[data-dragging="true"] .empty-inner {
+        outline: 2px dashed var(--accent);
+        outline-offset: 18px;
+        border-radius: var(--radius);
+      }
+
+      .layout {
+        display: grid;
+        grid-template-columns: minmax(0, 1.45fr) minmax(300px, 0.8fr);
+        gap: 20px;
+        align-items: start;
+      }
+
+      .preview-card {
+        position: relative;
+        display: grid;
+        place-items: center;
+        min-height: 300px;
+        aspect-ratio: 16 / 9;
+        overflow: hidden;
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        background: #000;
+      }
+
+      .preview-card video {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+      }
+
+      .preview-fallback {
+        padding: 24px;
+        color: #b9b9b9;
+        text-align: center;
+      }
+
+      .panel {
+        padding: 20px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        background: var(--panel);
+      }
+
+      .eyebrow {
+        margin: 0 0 4px;
+        color: var(--muted);
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .panel h1 {
+        overflow-wrap: anywhere;
+        font-size: 21px;
+      }
+
+      .meta {
+        margin: 6px 0 0;
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px;
+        margin: 18px 0;
+      }
+
+      .stat {
+        padding: 10px;
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        background: color-mix(in srgb, var(--bg) 30%, transparent);
+      }
+
+      .stat strong {
+        display: block;
+        font-size: 20px;
+        font-variant-numeric: tabular-nums;
+        line-height: 1.1;
+      }
+
+      .stat span {
+        display: block;
+        margin-top: 3px;
+        color: var(--muted);
+        font-size: 10.5px;
+        line-height: 1.25;
+      }
+
+      .finding {
+        min-height: 44px;
+        margin: 0 0 14px;
+        color: var(--muted);
+      }
+
+      .finding[data-kind="found"] {
+        color: var(--fg);
+      }
+
+      .finding[data-kind="success"] {
+        color: var(--accent);
+      }
+
+      .finding[data-kind="error"] {
+        color: var(--danger);
+      }
+
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+
+      .button {
+        min-height: 38px;
+        padding: 8px 13px;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        background: transparent;
+        color: var(--fg);
+        font-weight: 550;
+      }
+
+      .button:hover:not(:disabled) {
+        border-color: color-mix(in srgb, var(--fg) 35%, var(--border));
+        background: color-mix(in srgb, var(--fg) 6%, transparent);
+      }
+
+      .button:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      .button:disabled {
+        cursor: not-allowed;
+        opacity: 0.45;
+      }
+
+      .button.primary {
+        border-color: var(--accent);
+        background: var(--accent);
+        color: var(--accent-ink);
+      }
+
+      .button.primary:hover:not(:disabled) {
+        border-color: var(--accent);
+        background: color-mix(in srgb, var(--accent) 86%, white);
+      }
+
+      .button.primary[aria-busy="true"] {
+        cursor: wait;
+      }
+
+      .note {
+        margin: 16px 0 0;
+        padding-top: 14px;
+        border-top: 1px solid var(--border);
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      .note strong {
+        color: var(--fg);
+        font-weight: 550;
+      }
+
+      .privacy {
+        margin: 9px 0 0;
+        color: var(--muted);
+        font-size: 11.5px;
+      }
+
+      .status {
+        position: fixed;
+        right: 16px;
+        bottom: 16px;
+        left: 16px;
+        z-index: 10;
+        width: fit-content;
+        max-width: min(560px, calc(100vw - 32px));
+        margin: 0 auto;
+        padding: 10px 14px;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        background: var(--panel);
+        box-shadow: 0 8px 30px rgb(0 0 0 / 22%);
+        color: var(--muted);
+        font-size: 12px;
+        pointer-events: none;
+      }
+
+      .status:empty {
+        display: none;
+      }
+
+      .status[data-kind="success"] {
+        color: var(--accent);
+      }
+
+      .status[data-kind="error"] {
+        border-color: color-mix(in srgb, var(--danger) 45%, var(--border));
+        color: var(--danger);
+      }
+
+      .web-link {
+        color: var(--accent);
+        text-underline-offset: 2px;
+      }
+
+      @media (max-width: 860px) {
+        .layout {
+          grid-template-columns: minmax(0, 1fr);
+        }
+
+        .preview-card {
+          min-height: 220px;
+        }
+      }
+
+      @media (max-width: 560px) {
+        .bar,
+        main {
+          padding-right: 16px;
+          padding-left: 16px;
+        }
+
+        .chip {
+          max-width: 52%;
+        }
+
+        .panel {
+          padding: 16px;
+        }
+
+        .stat strong {
+          font-size: 17px;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          scroll-behavior: auto !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="bar">
+      <div class="brand">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M20.4 13.6 13.6 20.4a2.3 2.3 0 0 1-3.2 0L3.6 13.6A2.3 2.3 0 0 1 3 12V5.3A2.3 2.3 0 0 1 5.3 3H12a2.3 2.3 0 0 1 1.6.7l6.8 6.7a2.3 2.3 0 0 1 0 3.2Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
+          <circle cx="7.6" cy="7.6" r="1.3" fill="currentColor" />
+          <path d="M4 20 20 4" stroke="#c6f24e" stroke-width="1.5" stroke-linecap="round" />
+        </svg>
+        <span>AI Label Tool</span>
+      </div>
+      <div class="chip" id="file-chip" hidden>
+        <strong id="file-chip-name"></strong>
+      </div>
+    </header>
+
+    <main>
+      <p class="status" id="status" role="status" aria-live="polite"></p>
+
+      <section class="empty" id="empty">
+        <div class="empty-inner">
+          <span class="empty-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none">
+              <path d="M12 15V4m0 0 4 4m-4-4L8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+              <path d="M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+            </svg>
+          </span>
+          <h1>Open an MP4 or MOV</h1>
+          <p id="empty-copy">Open a video from the chat to inspect its top-level AI metadata. The editor reads and saves the file through ChatGPT.</p>
+          <div class="pick" id="pick-area" hidden>
+            <button class="button primary" id="pick" type="button">Choose a video</button>
+            <input id="picker" type="file" accept=".mp4,.mov,video/mp4,video/quicktime" hidden />
+          </div>
+          <p class="fine">The AI Label Tool server never receives the video.</p>
+          <p class="fine" id="web-hint">On web or mobile? <a class="web-link" href="https://devv-shayan.github.io/ai-label-tool/" target="_blank" rel="noopener">Open the browser version</a>.</p>
+        </div>
+      </section>
+
+      <section id="editor" hidden>
+        <div class="layout">
+          <div class="preview-card">
+            <video id="preview" controls playsinline preload="metadata" aria-label="Video preview"></video>
+            <p class="preview-fallback" id="preview-fallback" hidden>Preview unavailable in this host.</p>
+          </div>
+
+          <aside class="panel">
+            <p class="eyebrow">File</p>
+            <h1 id="file-title"></h1>
+            <p class="meta" id="file-meta"></p>
+
+            <div class="stats" aria-label="Container metadata">
+              <div class="stat">
+                <strong id="stat-boxes">0</strong>
+                <span>top-level boxes</span>
+              </div>
+              <div class="stat">
+                <strong id="stat-labels">0</strong>
+                <span>uuid boxes</span>
+              </div>
+              <div class="stat">
+                <strong id="stat-c2pa">0</strong>
+                <span>C2PA markers</span>
+              </div>
+            </div>
+
+            <p class="finding" id="finding" data-kind="info" role="status" aria-live="polite"></p>
+
+            <div class="actions">
+              <button class="button primary" id="remove" type="button">Remove AI label</button>
+              <button class="button primary" id="save" type="button" hidden>Save changes</button>
+              <button class="button" id="reload" type="button">Reload</button>
+            </div>
+
+            <p class="note"><strong>What changes:</strong> each top-level <code>uuid</code> box is relabeled as a skippable <code>free</code> box and its payload is zeroed. Every following byte keeps its offset, so the video and audio streams are not re-encoded.</p>
+            <p class="privacy"><span id="privacy-copy">The video is read and written by ChatGPT. It is not sent to the AI Label Tool server.</span> Need the browser version? <a class="web-link" href="https://devv-shayan.github.io/ai-label-tool/" target="_blank" rel="noopener">Open AI Label Tool</a>.</p>
+          </aside>
+        </div>
+      </section>
+    </main>
+
+    <noscript>This file editor needs JavaScript.</noscript>
+    <!-- WIDGET_SCRIPT -->
+  </body>
+</html>
