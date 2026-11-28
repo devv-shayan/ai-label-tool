@@ -13,7 +13,9 @@
     "stdio": "node dist/stdio.js",
     "test": "npm run build && node --experimental-strip-types --test test/*.test.ts",
     "test:e2e": "npm run build && node scripts/e2e.mjs",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "deploy": "npm run build && wrangler deploy",
+    "worker:dev": "npm run build && wrangler dev"
   },
   "dependencies": {
     "@modelcontextprotocol/ext-apps": "1.7.5",
@@ -29,6 +31,7 @@
     "@types/node": "^22.19.0",
     "esbuild": "^0.28.1",
     "playwright": "^1.64.1",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "wrangler": "^4.169.0"
   }
 }

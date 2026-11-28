@@ -5,25 +5,28 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 
 // Exercises the built server (npm run build first) over real Streamable HTTP.
+// Set MCP_BASE_URL to test a running deployment (e.g. the Worker) instead.
 const port = 8790 + Math.floor(Math.random() * 100);
-const base = `http://127.0.0.1:${port}`;
-let child: ReturnType<typeof spawn>;
+const base = process.env.MCP_BASE_URL ?? `http://127.0.0.1:${port}`;
+let child: ReturnType<typeof spawn> | undefined;
 
 before(async () => {
+  if (process.env.MCP_BASE_URL) return;
   child = spawn(process.execPath, [new URL("../dist/http.js", import.meta.url).pathname], {
     env: { ...process.env, PORT: String(port), HOST: "127.0.0.1" },
     stdio: ["ignore", "pipe", "inherit"]
   });
+  const server = child;
   await new Promise<void>((resolve, reject) => {
-    child.stdout?.on("data", (chunk) => {
+    server.stdout?.on("data", (chunk) => {
       if (String(chunk).includes("ready")) resolve();
     });
-    child.once("exit", (code) => reject(new Error(`server exited with ${code}`)));
+    server.once("exit", (code) => reject(new Error(`server exited with ${code}`)));
   });
 });
 
 after(() => {
-  child.kill();
+  child?.kill();
 });
 
 async function connect(path: string): Promise<Client> {

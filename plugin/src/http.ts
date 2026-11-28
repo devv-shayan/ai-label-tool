@@ -2,59 +2,15 @@ import { createServer } from "node:http";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream as NodeReadableStream } from "node:stream/web";
-import { createMcpHandler } from "@modelcontextprotocol/server";
-import { createAiLabelServer } from "./server.ts";
+import { cors, createRoute } from "./routes.ts";
 
-const mcp = createMcpHandler(
-  async () => await createAiLabelServer("chatgpt"),
-  { legacy: "stateless" }
-);
-const claudeMcp = createMcpHandler(
-  async () => await createAiLabelServer("claude"),
-  { legacy: "stateless" }
-);
+const route = createRoute();
 
 const publicOrigin = process.env.PUBLIC_URL
   ? new URL(process.env.PUBLIC_URL).origin
   : null;
 const port = Number(process.env.PORT ?? 8788);
 const host = process.env.HOST ?? "127.0.0.1";
-
-const cors = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
-  "Access-Control-Allow-Headers":
-    "Content-Type, Authorization, MCP-Protocol-Version, MCP-Session-Id, MCP-Method, MCP-Name, Last-Event-ID",
-  "Access-Control-Expose-Headers": "MCP-Session-Id, MCP-Protocol-Version",
-  "Cache-Control": "no-store"
-};
-
-async function route(request: Request): Promise<Response> {
-  const url = new URL(request.url);
-
-  if (url.pathname === "/mcp") {
-    return mcp.fetch(request);
-  }
-
-  if (url.pathname === "/claude/mcp") {
-    return claudeMcp.fetch(request);
-  }
-
-  if (url.pathname === "/healthz") {
-    return new Response("ok\n", {
-      headers: { "Content-Type": "text/plain; charset=utf-8" }
-    });
-  }
-
-  if (url.pathname === "/" && request.method === "GET") {
-    return new Response(
-      "AI Label Tool MCP server\nChatGPT: connect at /mcp. Claude: connect at /claude/mcp.\nThe server serves the editor UI and tool metadata only; it never receives video bytes.\n",
-      { headers: { "Content-Type": "text/plain; charset=utf-8" } }
-    );
-  }
-
-  return new Response("Not found\n", { status: 404 });
-}
 
 const server = createServer(async (request, response) => {
   if (request.method === "OPTIONS") {

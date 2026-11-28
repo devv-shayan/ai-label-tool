@@ -1,4 +1,3 @@
-import { readFile } from "node:fs/promises";
 import { McpServer } from "@modelcontextprotocol/server";
 import {
   OpenAIFileEntrypointInputSchema,
@@ -29,12 +28,17 @@ function normalizeDomain(value: string | undefined): string | undefined {
   }
 }
 
-const uiDomain = normalizeDomain(process.env.UI_DOMAIN);
+// `process` is absent on Cloudflare Workers unless nodejs_compat is on.
+const uiDomain = normalizeDomain(
+  typeof process === "undefined" ? undefined : process.env.UI_DOMAIN
+);
 
 let editorHtml: Promise<string> | undefined;
 
 function readEditorHtml(): Promise<string> {
-  editorHtml ??= readFile(new URL("./editor.html", import.meta.url), "utf8");
+  editorHtml ??= import("node:fs/promises").then(({ readFile }) =>
+    readFile(new URL("./editor.html", import.meta.url), "utf8")
+  );
   return editorHtml;
 }
 
@@ -100,9 +104,10 @@ function registerClaudeTool(server: McpServer): void {
 }
 
 export async function createAiLabelServer(
-  variant: HostVariant = "chatgpt"
+  variant: HostVariant = "chatgpt",
+  editorTemplate?: string
 ): Promise<McpServer> {
-  const template = await readEditorHtml();
+  const template = editorTemplate ?? (await readEditorHtml());
   const html = template.replace("<body>", `<body data-host="${variant}">`);
   const server = new McpServer({
     name: "ai-label-tool",

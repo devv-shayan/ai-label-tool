@@ -20,7 +20,16 @@ Checked against the [Anthropic Software Directory Policy](https://support.claude
 
 ## 1. Deploy behind your own HTTPS domain
 
-§3F requires you to verify ownership of the domain. `github.io` won't work, and a UI plugin needs a custom domain anyway.
+**Live now on Cloudflare Workers (free tier):** `https://ai-label-tool-mcp.devvshayan.workers.dev`. Claude uses `/claude/mcp` and ChatGPT uses `/mcp`. To redeploy:
+
+```sh
+npm run deploy                                   # build + wrangler deploy (src/worker.ts, wrangler.jsonc)
+MCP_BASE_URL=https://ai-label-tool-mcp.devvshayan.workers.dev node --experimental-strip-types --test test/http.test.ts
+```
+
+`workers.dev` works for testing as a custom connector. For the directory, §3F requires you to verify ownership of the domain, and `workers.dev` belongs to Cloudflare. Add a domain you own to Cloudflare, then attach it under Worker → Settings → Domains & Routes (for example `mcp.your-domain.com`).
+
+Alternatively, run the Node server in Docker on any host:
 
 ```sh
 cd plugin
