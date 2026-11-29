@@ -40,8 +40,13 @@ type StatusKind = "info" | "success" | "error";
 
 const app = new App(
   { name: "ai-label-tool", version: "0.1.0" },
-  { tools: {} },
-  { autoResize: false }
+  // Claude starts the view inline and lets it expand to the side panel.
+  host === "claude"
+    ? { tools: {}, availableDisplayModes: ["inline", "fullscreen"] }
+    : { tools: {} },
+  // ChatGPT shows the editor fullscreen. Claude fits inline cards to their
+  // content height, so the iframe has to report it.
+  { autoResize: host === "claude" }
 );
 const openai = new OpenAIExtensions(app);
 
@@ -215,6 +220,36 @@ function render(): void {
   }
 }
 
+/**
+ * Inline in Claude the view is a compact card; in the side panel or full
+ * screen (both reported as "fullscreen") it is the full editor. Outside a
+ * host it is the full editor too.
+ */
+function layOut(): void {
+  if (host !== "claude" || window.parent === window) return;
+  // Compact unless Claude has clearly given us room. Decide from the frame
+  // as well as the reported mode, and before the host connects, so a slow
+  // or unusual host never gets the tall layout clipped to its icon.
+  const context = app.getHostContext();
+  const roomy = context?.displayMode === "fullscreen" && window.innerHeight >= 480;
+  document.body.classList.toggle("inline", !roomy);
+}
+
+/**
+ * Asks Claude to move the view to the side panel. Claude only honours this
+ * directly inside a click or key handler, so call it from one. A refusal
+ * leaves the compact inline card in place.
+ */
+function expandToPanel(): void {
+  if (!connected) return;
+  const context = app.getHostContext();
+  if (context?.displayMode === "fullscreen") return;
+  if (!context?.availableDisplayModes?.includes("fullscreen")) return;
+  app.requestDisplayMode({ mode: "fullscreen" }).catch(() => {
+    // Staying inline is fine; the host's own expand control still works.
+  });
+}
+
 async function loadFile(file: FileInfo): Promise<void> {
   if (busy) {
     queuedFile = file;
@@ -367,45 +402,62 @@ async function downloadCopy(): Promise<void> {
   setBusy(true);
   setStatus("Preparing the download…");
   const name = cleanedName(state.file.name);
+  const embedded = window.parent !== window;
+  const advertised = Boolean(app.getHostCapabilities()?.downloadFile);
+  console.info("[ai-label-tool] download", { name, bytes: state.bytes.byteLength, advertised });
+  const cannotSave = `This ${hostName} client does not let apps save files, so the cleaned copy cannot be downloaded here. Open the browser version below to clean and download the video.`;
 
   try {
-    let downloaded = false;
-    if (connected && app.getHostCapabilities()?.downloadFile) {
-      const result = await app.downloadFile({
-        contents: [
-          {
-            type: "resource",
-            resource: {
-              uri: `file:///${encodeURIComponent(name)}`,
-              mimeType: state.mime,
-              blob: bytesToBase64(state.bytes)
+    if (connected) {
+      // Try ui/download-file even when the host does not list it: some hosts
+      // implement it without advertising it, and the others reject it quickly.
+      let result: { isError?: boolean };
+      try {
+        result = await app.downloadFile({
+          contents: [
+            {
+              type: "resource",
+              resource: {
+                uri: `file:///${encodeURIComponent(name)}`,
+                mimeType: state.mime,
+                blob: bytesToBase64(state.bytes)
+              }
             }
-          }
-        ]
-      });
-      if (result.isError) {
-        setStatus("The download was cancelled. Your cleaned copy is still here.", "error");
+          ]
+        });
+      } catch (error) {
+        if (advertised) throw error;
+        console.info("[ai-label-tool] host rejected ui/download-file", error);
+        setStatus(cannotSave, "error");
         return;
       }
-      downloaded = true;
+      if (result.isError) {
+        setStatus(
+          `${hostName} did not save the file: the download was cancelled or blocked. Your cleaned copy is still here; try again, or use the browser version.`,
+          "error"
+        );
+        return;
+      }
+    } else if (embedded) {
+      // A sandboxed iframe cannot download on its own.
+      setStatus(cannotSave, "error");
+      return;
     } else {
-      // Outside a host, or a host without ui/download-file: try a plain link.
+      // Opened directly in a browser tab: a plain link download works.
       const link = document.createElement("a");
       link.href = URL.createObjectURL(new Blob([state.bytes.slice().buffer], { type: state.mime }));
       link.download = name;
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
-      downloaded = true;
     }
 
-    if (downloaded) {
-      state.dirty = false;
-      state.saved = true;
-      setStatus(`Downloaded ${name}.`, "success");
-    }
+    state.dirty = false;
+    state.saved = true;
+    setStatus(`Downloaded ${name}.`, "success");
   } catch (error) {
+    console.error("[ai-label-tool] download failed", error);
     setStatus(
-      `${errorMessage(error)} If the download does not start, use the browser version.`,
+      `The download failed: ${errorMessage(error)} Your cleaned copy is still here; try again, or use the browser version.`,
       "error"
     );
   } finally {
@@ -465,6 +517,7 @@ function reloadFile(): void {
   }
   reloadArmed = false;
   if (host === "claude") {
+    expandToPanel();
     picker.click();
     return;
   }
@@ -485,7 +538,13 @@ if (host === "claude") {
     "The video is read in your browser. It is not sent to Claude or to the AI Label Tool server.";
   saveButton.textContent = "Download cleaned copy";
 
-  pickButton.addEventListener("click", () => picker.click());
+  pickButton.addEventListener("click", () => {
+    expandToPanel();
+    picker.click();
+  });
+  app.addEventListener("hostcontextchanged", layOut);
+  window.addEventListener("resize", layOut);
+  layOut();
   picker.addEventListener("change", () => {
     openLocal(picker.files?.[0]);
     picker.value = "";
@@ -562,6 +621,7 @@ if (window.parent === window) {
     .connect()
     .then(() => {
       connected = true;
+      layOut();
       const next = pendingFile;
       pendingFile = null;
       if (next) void loadFile(next);

@@ -136,7 +136,24 @@ async function openClaude(mode, sampleName) {
   await page.goto(`${baseUrl}/?${query}`, { waitUntil: "load" });
   const app = page.frameLocator("#app");
   await app.locator("#pick").waitFor({ state: "visible", timeout: 15000 });
-  await app.locator("#picker").setInputFiles(path.join(samplesRoot, sampleName));
+  if (mode === "save") {
+    // Claude renders inline in a short frame (about 140px) that may not grow:
+    // the empty state must report its own height and fit in that frame.
+    let height = null;
+    for (let i = 0; i < 100 && height === null; i += 1) {
+      height = await page.evaluate(() => window.__test.reportedHeight);
+      if (height === null) await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    assert.ok(height !== null, "the editor should report its height to the host");
+    assert.ok(height >= 80 && height <= 160, `inline empty state should fit a short frame, got ${height}`);
+    console.log(`  (inline empty-state height: ${height}px)`);
+  }
+  // The real path: one click both requests fullscreen and opens the picker.
+  const [chooser] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    app.locator("#pick").click()
+  ]);
+  await chooser.setFiles(path.join(samplesRoot, sampleName));
   await app.locator("#editor").waitFor({ state: "visible", timeout: 15000 });
   return { page, app, pageErrors };
 }
@@ -151,6 +168,7 @@ async function getTestState(page) {
       writeCount: test.writeCount,
       downloadCount: test.downloadCount,
       downloadUri: test.downloadUri,
+      requestedModes: test.requestedModes,
       originalBytes: Array.from(test.originalBytes),
       savedBytes: test.savedBytes ? Array.from(test.savedBytes) : null,
       lastWrite: test.lastWrite
@@ -355,6 +373,9 @@ try {
     assert.equal(state.writeCount, 0, "Claude mode must not write a host resource");
     assert.equal(state.downloadCount, 1);
     assert.equal(state.downloadUri, "file:///sample-multi-uuid-clean.mp4");
+    assert.deepEqual(state.requestedModes, ["fullscreen"], "Choose a video should ask for fullscreen once");
+    assert.equal(await app.locator("body.inline").count(), 0, "the granted side panel shows the full editor");
+    assert.equal(await app.locator("#preview").isVisible(), true);
     assert.deepEqual(state.errors, []);
     assert.deepEqual(pageErrors, []);
     const original = Array.from(await readFile(path.join(samplesRoot, "sample-multi-uuid.mp4")));
@@ -385,13 +406,41 @@ try {
   }
 
   {
+    const { page, app, pageErrors } = await openClaude("nodownload", "sample-c2pa.mp4");
+    await waitForText(app.locator("#stat-labels"), "1");
+    await app.locator("#remove").click();
+    await app.locator("#save").waitFor({ state: "visible" });
+    await app.locator("#save").click();
+    await waitForText(app.locator("#status"), /does not let apps save files/);
+    assert.equal(await app.locator("#save").isVisible(), true, "the cleaned copy stays downloadable");
+    assert.doesNotMatch(await app.locator("#finding").textContent(), /downloaded/i, "never claim a download that did not happen");
+
+    const state = await getTestState(page);
+    assert.equal(state.downloadCount, 0);
+    assert.deepEqual(state.errors, []);
+    assert.deepEqual(pageErrors, []);
+
+    console.log("✓ Claude: a host without downloads says so instead of faking success");
+    passed += 1;
+    await page.close();
+  }
+
+  {
     const { page, app, pageErrors } = await openClaude("nolabel", "sample-no-uuid.mp4");
     await waitForText(app.locator("#stat-labels"), "0");
     assert.equal(await app.locator("#remove").isDisabled(), true);
 
     const state = await getTestState(page);
     assert.equal(state.downloadCount, 0);
+    assert.deepEqual(state.requestedModes, ["fullscreen"]);
     assert.deepEqual(pageErrors, []);
+
+    // This host refused fullscreen, so the view stays a compact inline card.
+    assert.equal(await app.locator("body.inline").count(), 1);
+    assert.equal(await app.locator("#preview").isVisible(), false, "no video preview inline");
+    await page.waitForFunction(() => (window.__test.reportedHeight ?? 999) < 420);
+    const height = await page.evaluate(() => window.__test.reportedHeight);
+    console.log(`  (inline loaded-card height: ${height}px)`);
 
     console.log("✓ Claude: files without labels are left untouched");
     passed += 1;

@@ -18,7 +18,7 @@ Checked against the [Anthropic Software Directory Policy](https://support.claude
 3. **MCP Apps UI and the Community label.** New listings default to **Community**. The review criteria say embedded sites and MCP App entry points are "available only under a Verified listing." If that means the editor doesn't render for Community listings, Claude only gets the tool's text result, which points users to the browser app. That still works, but it's weaker. Ask mcp-review@anthropic.com before you launch.
 4. **Will Claude actually recommend it?** SlickTrip worked because "find me a flight" is a high-volume query. Here the trigger is "why is my video labeled AI / check this video for C2PA". The tool description is written for that query, but Claude decides on its own whether to suggest it.
 
-## 1. Deploy behind your own HTTPS domain
+## 1. Deploy
 
 **Live now on Cloudflare Workers (free tier):** `https://ai-label-tool-mcp.devvshayan.workers.dev`. Claude uses `/claude/mcp` and ChatGPT uses `/mcp`. To redeploy:
 
@@ -27,7 +27,7 @@ npm run deploy                                   # build + wrangler deploy (src/
 MCP_BASE_URL=https://ai-label-tool-mcp.devvshayan.workers.dev node --experimental-strip-types --test test/http.test.ts
 ```
 
-`workers.dev` works for testing as a custom connector. For the directory, §3F requires you to verify ownership of the domain, and `workers.dev` belongs to Cloudflare. Add a domain you own to Cloudflare, then attach it under Worker → Settings → Domains & Routes (for example `mcp.your-domain.com`).
+Submit with this `workers.dev` URL. §3F asks you to verify "ownership or control" of the endpoint, and this subdomain is controlled by your Cloudflare account. The verification method isn't documented, though. If review asks for a domain you own, add one to Cloudflare and attach it under Worker → Settings → Domains & Routes (for example `mcp.your-domain.com`). No code changes are needed; only the submitted URL changes.
 
 Alternatively, run the Node server in Docker on any host:
 
@@ -40,12 +40,12 @@ docker run --rm -p 8788:8788 -e PUBLIC_URL=https://mcp.your-domain.example -e UI
 Any host that runs a Docker container works (Fly.io, Railway, Render, Cloud Run). Then check:
 
 ```sh
-curl https://mcp.your-domain.example/healthz
+curl https://ai-label-tool-mcp.devvshayan.workers.dev/healthz
 ```
 
 ## 2. Test it as a custom connector (required before submitting)
 
-1. **MCP Inspector:** `npx @modelcontextprotocol/inspector`, then connect to `https://mcp.your-domain.example/claude/mcp`, list tools, call `open_video_metadata_editor`, and read `ui://ai-label-tool/editor.html`.
+1. **MCP Inspector:** `npx @modelcontextprotocol/inspector`, then connect to `https://ai-label-tool-mcp.devvshayan.workers.dev/claude/mcp`, list tools, call `open_video_metadata_editor`, and read `ui://ai-label-tool/editor.html`.
 2. **Claude:** Settings → Connectors → Add custom connector. Paste the `/claude/mcp` URL. In a chat, ask "Can you check this video for AI metadata?", then pick a sample from `public/samples/` in the editor, remove the label, and download.
    - Things that only real Claude can confirm (the mock host can't): the file picker opens inside Claude's sandboxed iframe, drag-and-drop works, and the download dialog appears.
 
@@ -55,7 +55,7 @@ Go to [claude.ai/directory/manage](https://claude.ai/directory/manage), choose *
 
 | Field | Value |
 |---|---|
-| URL | `https://mcp.your-domain.example/claude/mcp` |
+| URL | `https://ai-label-tool-mcp.devvshayan.workers.dev/claude/mcp` |
 | Name (≤100) | AI Label Tool |
 | One-liner (≤200) | Check an MP4 or MOV for C2PA / AI metadata and save a copy with it removed — in your browser, no upload, no re-encoding. |
 | Categories | Media, Privacy / Productivity |

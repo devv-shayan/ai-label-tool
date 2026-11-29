@@ -1,4 +1,4 @@
-import { McpServer } from "@modelcontextprotocol/server";
+import { McpServer, ResourceTemplate } from "@modelcontextprotocol/server";
 import {
   OpenAIFileEntrypointInputSchema,
   type OpenAIUiResourceMetadata,
@@ -42,6 +42,25 @@ function readEditorHtml(): Promise<string> {
   return editorHtml;
 }
 
+/**
+ * Claude may cache an MCP App's HTML by its ui:// URI, so the Claude tool
+ * points at a URI that changes whenever the editor does (FNV-1a of the HTML).
+ */
+const editorUris = new Map<string, string>();
+
+function versionedEditorUri(html: string): string {
+  const known = editorUris.get(html);
+  if (known) return known;
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < html.length; index += 1) {
+    hash ^= html.charCodeAt(index);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  const uri = `ui://ai-label-tool/editor-${(hash >>> 0).toString(16).padStart(8, "0")}.html`;
+  editorUris.set(html, uri);
+  return uri;
+}
+
 function registerChatGptTool(server: McpServer): void {
   server.registerTool(
     TOOL_NAME,
@@ -73,7 +92,7 @@ function registerChatGptTool(server: McpServer): void {
   );
 }
 
-function registerClaudeTool(server: McpServer): void {
+function registerClaudeTool(server: McpServer, editorUri: string): void {
   server.registerTool(
     CLAUDE_TOOL_NAME,
     {
@@ -89,7 +108,7 @@ function registerClaudeTool(server: McpServer): void {
         openWorldHint: false
       },
       _meta: {
-        ui: { resourceUri: EDITOR_URI }
+        ui: { resourceUri: editorUri }
       }
     },
     async () => ({
@@ -115,42 +134,49 @@ export async function createAiLabelServer(
     version: "0.2.0"
   });
 
-  if (variant === "claude") registerClaudeTool(server);
+  const claudeUri = variant === "claude" ? versionedEditorUri(html) : undefined;
+  if (claudeUri) registerClaudeTool(server, claudeUri);
   else registerChatGptTool(server);
 
-  server.registerResource(
-    "ai-label-tool-editor",
-    EDITOR_URI,
-    {
-      title: "AI Label Tool editor",
-      mimeType: APP_MIME_TYPE
-    },
-    async (uri) => ({
-      contents: [
-        {
-          uri: uri.href,
-          mimeType: APP_MIME_TYPE,
-          text: html,
-          _meta: {
-            ...(variant === "chatgpt"
-              ? {
-                  "openai/ui": {
-                    preferredDisplayMode: "fullscreen",
-                    availableDisplayModes: ["fullscreen"]
-                  } satisfies OpenAIUiResourceMetadata,
-                  "openai/widgetDescription":
-                    "Inspect and neutralize top-level AI metadata in an MP4 or MOV. The video and audio streams are not re-encoded."
-                }
-              : {}),
-            ui: {
-              prefersBorder: variant === "claude",
-              ...(uiDomain ? { domain: uiDomain } : {})
-            }
+  const readEditor = async (uri: URL) => ({
+    contents: [
+      {
+        uri: uri.href,
+        mimeType: APP_MIME_TYPE,
+        text: html,
+        _meta: {
+          ...(variant === "chatgpt"
+            ? {
+                "openai/ui": {
+                  preferredDisplayMode: "fullscreen",
+                  availableDisplayModes: ["fullscreen"]
+                } satisfies OpenAIUiResourceMetadata,
+                "openai/widgetDescription":
+                  "Inspect and neutralize top-level AI metadata in an MP4 or MOV. The video and audio streams are not re-encoded."
+              }
+            : {}),
+          ui: {
+            prefersBorder: variant === "claude",
+            ...(uiDomain ? { domain: uiDomain } : {})
           }
         }
-      ]
-    })
-  );
+      }
+    ]
+  });
+  const metadata = { title: "AI Label Tool editor", mimeType: APP_MIME_TYPE };
+
+  // The stable URI stays readable for clients holding an older tool list.
+  server.registerResource("ai-label-tool-editor", EDITOR_URI, metadata, readEditor);
+  if (claudeUri) {
+    // Any versioned URI serves the current editor, so a client still holding
+    // a URI from an earlier deploy keeps working instead of failing to load.
+    server.registerResource(
+      "ai-label-tool-editor-versioned",
+      new ResourceTemplate("ui://ai-label-tool/editor-{version}.html", { list: undefined }),
+      metadata,
+      readEditor
+    );
+  }
 
   return server;
 }

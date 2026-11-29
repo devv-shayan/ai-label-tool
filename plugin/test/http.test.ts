@@ -45,6 +45,11 @@ test("/claude/mcp exposes one annotated tool and the Claude editor", async () =>
   assert.ok(tool.title);
   assert.deepEqual(Object.keys(tool.inputSchema.properties ?? {}), []);
   const resourceUri = (tool._meta?.ui as { resourceUri: string }).resourceUri;
+  assert.match(resourceUri, /^ui:\/\/ai-label-tool\/editor-[0-9a-f]{8}\.html$/, "Claude's editor URI is content-versioned");
+  const legacy = await client.readResource({ uri: "ui://ai-label-tool/editor.html" });
+  assert.match((legacy.contents[0] as { text: string }).text, /<body data-host="claude">/, "the old URI still resolves");
+  const stale = await client.readResource({ uri: "ui://ai-label-tool/editor-deadbeef.html" });
+  assert.match((stale.contents[0] as { text: string }).text, /<body data-host="claude">/, "a URI from an earlier deploy still resolves");
 
   const result = await client.callTool({ name: tool.name, arguments: {} });
   assert.match(JSON.stringify(result.content), /not sent to you or to the AI Label Tool server/);

@@ -1,12 +1,13 @@
 import {
   AppBridge,
-  PostMessageTransport
+  PostMessageTransport,
+  type McpUiHostContext
 } from "@modelcontextprotocol/ext-apps/app-bridge";
 import { z } from "zod";
 
 const FILE_URI = "file:///mock/sample.mp4";
 
-type Mode = "save" | "readonly" | "nolabel" | "conflict" | "toolarge" | "cancel";
+type Mode = "save" | "readonly" | "nolabel" | "conflict" | "toolarge" | "cancel" | "nodownload";
 
 type TestState = {
   mode: Mode;
@@ -17,6 +18,8 @@ type TestState = {
   savedBytes: Uint8Array | null;
   downloadCount: number;
   downloadUri: string | null;
+  reportedHeight: number | null;
+  requestedModes: string[];
   lastWrite: {
     uri: string;
     ifMatch?: string;
@@ -79,7 +82,8 @@ async function main(): Promise<void> {
         nolabel: "no top-level uuid boxes: nothing to change",
         conflict: "stale file conflict",
         toolarge: "host save limit",
-        cancel: "download cancelled by the user"
+        cancel: "download cancelled by the user",
+        nodownload: "host without ui/download-file"
       };
       banner.innerHTML = `<strong>Local verification harness</strong> — ${labels[mode]} (simulates ChatGPT's file read/write API).`;
       banner.hidden = false;
@@ -96,6 +100,8 @@ async function main(): Promise<void> {
     savedBytes: null,
     downloadCount: 0,
     downloadUri: null,
+    reportedHeight: null,
+    requestedModes: [],
     lastWrite: null,
     errors: []
   };
@@ -112,6 +118,18 @@ async function main(): Promise<void> {
     );
   });
 
+  let hostContext: McpUiHostContext = {
+    platform: "desktop",
+    // Claude shows MCP Apps inline first and offers fullscreen.
+    displayMode: claude ? "inline" : "fullscreen",
+    ...(claude ? { availableDisplayModes: ["inline", "fullscreen"] } : {}),
+    theme: "dark",
+    locale: "en-US",
+    containerDimensions: claude
+      ? { width: 1100, maxHeight: 600 }
+      : { width: 1100, height: 800 }
+  };
+
   const bridge = new AppBridge(
     null,
     claude
@@ -121,7 +139,8 @@ async function main(): Promise<void> {
       ? {
           serverResources: {},
           openLinks: {},
-          downloadFile: {},
+          // nodownload: a Claude client without ui/download-file.
+          ...(mode === "nodownload" ? {} : { downloadFile: {} }),
           message: { text: {} }
         }
       : {
@@ -131,15 +150,7 @@ async function main(): Promise<void> {
           message: { text: {} },
           updateModelContext: { structuredContent: {} }
         },
-    {
-      hostContext: {
-        platform: "desktop",
-        displayMode: "fullscreen",
-        theme: "dark",
-        locale: "en-US",
-        containerDimensions: { width: 1100, height: 800 }
-      }
-    }
+    { hostContext }
   );
 
   let currentBytes = initialBytes;
@@ -202,16 +213,33 @@ async function main(): Promise<void> {
     }
   );
 
-  bridge.ondownloadfile = async ({ contents }) => {
-    state.downloadCount += 1;
-    const item = contents[0];
-    if (!item || item.type !== "resource" || !("blob" in item.resource)) {
-      throw new Error("The editor did not send an embedded blob.");
-    }
-    state.downloadUri = item.resource.uri;
-    state.savedBytes = base64ToBytes(item.resource.blob);
-    return mode === "cancel" ? { isError: true } : {};
+  // Like Claude after a click: grant fullscreen (the side panel). The
+  // nolabel run refuses, to exercise the compact inline card.
+  bridge.onrequestdisplaymode = async ({ mode: requested }) => {
+    state.requestedModes.push(requested);
+    if (mode === "nolabel") return { mode: "inline" };
+    hostContext = { ...hostContext, displayMode: requested };
+    bridge.setHostContext(hostContext);
+    return { mode: requested };
   };
+
+  bridge.onsizechange = ({ height }) => {
+    if (typeof height === "number") state.reportedHeight = height;
+  };
+
+  // nodownload: like a Claude client that does not implement ui/download-file.
+  if (mode !== "nodownload") {
+    bridge.ondownloadfile = async ({ contents }) => {
+      state.downloadCount += 1;
+      const item = contents[0];
+      if (!item || item.type !== "resource" || !("blob" in item.resource)) {
+        throw new Error("The editor did not send an embedded blob.");
+      }
+      state.downloadUri = item.resource.uri;
+      state.savedBytes = base64ToBytes(item.resource.blob);
+      return mode === "cancel" ? { isError: true } : {};
+    };
+  }
 
   bridge.oninitialized = () => {
     state.initialized = true;

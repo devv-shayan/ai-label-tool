@@ -21,6 +21,18 @@ const page = await browser.newPage({
   deviceScaleFactor: 2
 });
 
+// Crop to the editor's own height, as the directory asks for the app response only.
+async function shot(name) {
+  // scrollHeight never drops below the viewport, so measure the body itself.
+  const height = await page.evaluate(() =>
+    Math.ceil(document.body.getBoundingClientRect().height)
+  );
+  await page.screenshot({
+    path: path.join(out, name),
+    clip: { x: 0, y: 0, width: 1200, height: Math.min(height, 760) }
+  });
+}
+
 async function open(sample) {
   await page.goto(`file://${page_}`);
   if (sample) {
@@ -31,17 +43,17 @@ async function open(sample) {
 }
 
 await open();
-await page.screenshot({ path: path.join(out, "1-choose.png") });
+await shot("1-choose.png");
 
 await open("sample-multi-uuid.mp4");
-await page.screenshot({ path: path.join(out, "2-found.png") });
+await shot("2-found.png");
 
 await page.locator("#remove").click();
 await page.locator("#status").evaluate((node) => (node.textContent = ""));
-await page.screenshot({ path: path.join(out, "3-neutralized.png") });
+await shot("3-neutralized.png");
 
 await open("sample-no-uuid.mp4");
-await page.screenshot({ path: path.join(out, "4-clean.png") });
+await shot("4-clean.png");
 
 await browser.close();
 await (await import("node:fs/promises")).rm(page_);
